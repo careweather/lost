@@ -195,6 +195,16 @@ static CLI::Option* AddCameraOptions(CLI::App* cmd, PipelineOptions& opts) {
                     "consecutive frames of one sequence (so zero-pad frame numbers).")
         ->excludes(png)
         ->group(group);
+    auto *centroids = cmd->add_option("--centroids", opts.centroids,
+                                    "Read x y [brightness] rows from a file or standard input (-).")
+        ->excludes(png)
+        ->excludes(cmd->get_option("--image-dir"))
+        ->group(group);
+    auto *width = cmd->add_option("--x-resolution", opts.xResolution, "Sensor width in pixels.")
+        ->check(CLI::PositiveNumber)->needs(centroids)->group(group);
+    auto *height = cmd->add_option("--y-resolution", opts.yResolution, "Sensor height in pixels.")
+        ->check(CLI::PositiveNumber)->needs(centroids)->group(group);
+    centroids->needs(width)->needs(height);
     cmd->add_option("--focal-length",
                     opts.focalLength,
                     "The focal length of the camera that took the picture (in mm).")
@@ -216,28 +226,25 @@ static CLI::Option* AddCameraOptions(CLI::App* cmd, PipelineOptions& opts) {
 
 static void AddCentroidOptions(CLI::App* cmd, PipelineOptions& opts) {
     const std::string group = "CENTROID OPTIONS";
-    CLI::Option* centroidAlgo =
-        cmd->add_option("--centroid-algo",
-                        opts.centroidAlgo,
-                        "Runs the algo centroiding algorithm. Recognized options are: dummy "
-                        "(random centroid "
-                        "algorithm), cog (center of gravity), and iwcog (iterative weighted center "
-                        "of gravity). "
-                        "If not selected, the centroiding stage is skipped.")
-            ->check(CLI::IsMember({"dummy", "cog", "iwcog"}))
-            ->group(group);
+    cmd->add_option("--centroid-algo",
+                    opts.centroidAlgo,
+                    "Runs the algo centroiding algorithm. Recognized options are: dummy "
+                    "(random centroid "
+                    "algorithm), cog (center of gravity), and iwcog (iterative weighted center "
+                    "of gravity). "
+                    "If not selected, the centroiding stage is skipped.")
+        ->excludes(cmd->get_option("--centroids"))
+        ->check(CLI::IsMember({"dummy", "cog", "iwcog"}))
+        ->group(group);
     cmd->add_option("--centroid-dummy-stars",
                     opts.centroidDummyNumStars,
                     "Runs the dummy centroiding algorithm (random centroid algorithm) with "
                     "num-stars stars centroided. Defaults to 5 if option is not selected.")
         ->check(CLI::NonNegativeNumber)
         ->group(group);
-    // The magnitude filters run on the centroiding stage's output, so they would be silently
-    // ignored without a centroid algorithm.
     cmd->add_option("--centroid-mag-filter",
                     opts.centroidMagFilter,
                     "Will not consider centroids with magnitude below min-mag.")
-        ->needs(centroidAlgo)
         ->group(group);
     cmd->add_option(
            "--centroid-filter-brightest",
@@ -247,7 +254,6 @@ static void AddCentroidOptions(CLI::App* cmd, PipelineOptions& opts) {
            "ensure that you keep enough stars to do star-id. If both this option and "
            "--centroid-mag-filter are provided, then all stars satisfying both criteria are kept "
            "(intersection).")
-        ->needs(centroidAlgo)
         ->group(group);
 }
 
@@ -327,6 +333,7 @@ static void AddImageGenerationOptions(CLI::App* cmd, PipelineOptions& opts, CLI:
         ->check(CLI::NonNegativeNumber)
         ->excludes(png)
         ->excludes(cmd->get_option("--image-dir"))
+        ->excludes(cmd->get_option("--centroids"))
         ->group(group);
     cmd->add_option("--generate-x-resolution",
                     opts.generateXRes,
@@ -526,7 +533,7 @@ static void AddComparatorOptions(CLI::App* cmd, PipelineOptions& opts) {
     addOutput("--print-input-centroids",
               opts.printInputCentroids,
               "Argument is optional. Print list of centroids in the pipeline input to path. This "
-              "only works for generated images. Prints whatever centroids would normally be sent "
+              "works with --centroids and generated images. Prints whatever centroids would normally be sent "
               "to the star-id algorithm if provided in the pipeline. Also prints star-ids, but "
               "don't rely on them, because if the input centroids were perturbed the generated "
               "star-id may not actually be the closest catalog star anymore! Defaults to stdout.");
@@ -611,6 +618,11 @@ static int LostMain(int argc, char** argv) {
     CLI11_PARSE(app, argc, argv);
 
     if (app.got_subcommand(pipelineCmd)) {
+        if (pipelineOptions.centroidAlgo.empty() && pipelineOptions.centroids.empty() &&
+            (pipelineCmd->count("--centroid-mag-filter") || pipelineCmd->count("--centroid-filter-brightest"))) {
+            std::cerr << "Centroid filters require --centroid-algo or --centroids." << std::endl;
+            return 1;
+        }
         PipelineRun(pipelineOptions);
     } else if (app.got_subcommand(dbCmd)) {
         DatabaseBuild(dbOptions);

@@ -8,6 +8,8 @@ pipeline \- builds a pipeline of the star identification process
 
 \fBpipeline\fP --png \fIfilepath\fP ((--focal-length \fIlength\fP --pixel-size \fIsize\fP) | --fov \fIdegrees\fP) [CENTROID OPTIONS...] [--centroid-mag-filter \fImin-mag\fP] [--database \fIfilename\fP] [STAR-ID OPTIONS...] [ATTITUDE DET OPTIONS...] [COMPARATORS...]
 .br
+\fBpipeline\fP --centroids \fIfilepath\fP --x-resolution \fIwidth\fP --y-resolution \fIheight\fP [CAMERA OPTIONS...] [STAR-ID OPTIONS...] [ATTITUDE DET OPTIONS...] [COMPARATORS...]
+.br
 \fBpipeline\fP --generate \fInum-images\fP [(--focal-length \fIlength\fP --pixel-size \fIsize\fP) | --fov \fIdegrees\fP] [GENERATE OPTIONS...] [CENTROID OPTIONS...] [--centroid-mag-filter \fImin-mag\fP] [--database \fIfilename\fP] [STAR-ID OPTIONS...] [ATTITUDE DET OPTIONS...] [COMPARATORS...]
 
 .SH DESCRIPTION
@@ -33,14 +35,16 @@ correctly identified?).
 
 .SS Pipeline Input
 
-Presently there are two ways to provide pipeline input:
+Select one input source:
 .IP \[bu] 2
 Image file on disk: Use the \fB--png\fP option to specify the file path to a png to read.
+.IP \[bu] 2
+Precomputed centroids: Use \fB--centroids\fP with the sensor width and height to start at star identification.
 .IP \[bu] 2
 Generated image: Use the \fB--generate\fP option to specify how many false images to generate.
 .LP
 
-For both input modes, you'll probably want to specify how "zoomed-in" the camera is; this can be
+For all input modes, you'll probably want to specify how "zoomed-in" the camera is; this can be
 done by providing both the \fB--focal-length\fP and \fB--pixel-size\fP options, or just the
 \fB--fov\fP option.
 
@@ -73,6 +77,10 @@ Print the raw output of each stage (\fB--print-actual-centroids\fP, \fB--print-e
 .TP
 \fB--png\fP \fIfilepath\fP...
 Identify the png image at the given \fIfilepath\fP. Can be given several times, or with several \fIfilepath\fPs, to identify the images in that order.
+
+.TP
+\fB--centroids\fP \fIfilepath\fP \fB--x-resolution\fP \fIwidth\fP \fB--y-resolution\fP \fIheight\fP
+Read one star per line as whitespace-separated x y [brightness]. Coordinates are in pixels from the top left of the sensor. Brightness defaults to zero. Larger values indicate brighter stars. Blank lines and text following # are ignored. Use - or stdin to read standard input. Both sensor dimensions are required. Centroid filters apply before star identification. Plotting requires an image.
 
 .TP
 \fB--image-dir\fP \fIdirectory\fP
@@ -306,8 +314,7 @@ this). Defaults to stdout.
 
 .TP
 \fB--print-input-centroids\fP [\fIpath\fP]
-Argument is optional. Print list of centroids in the pipeline input to \fIpath\fP. This only works
-for generated images. Prints whatever centroids would normally be sent to the star-id algorithm if
+Argument is optional. Print list of centroids in the pipeline input to \fIpath\fP. This works for generated images and \fB--centroids\fP input. Prints whatever centroids would normally be sent to the star-id algorithm if
 provided in the pipeline. Also prints star-ids, but don't rely on them, because if the input
 centroids were perturbed the generated star-id may not actually be the closest catalog star anymore!
 Defaults to stdout.

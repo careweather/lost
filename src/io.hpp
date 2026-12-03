@@ -76,6 +76,9 @@ class PipelineOptions {
 public:
     // Camera
     std::vector<std::string> png;
+    std::string centroids;
+    int xResolution = 0;
+    int yResolution = 0;
     std::string imageDir = "";
     decimal focalLength = 0;
     decimal pixelSize = -1;

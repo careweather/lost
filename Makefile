@@ -94,6 +94,7 @@ test: $(BIN) $(BSC) $(TEST_BIN)
 	LSAN_OPTIONS=suppressions=test/lsan_suppressions.txt bash ./test/scripts/readme-examples-test.sh
 	LSAN_OPTIONS=suppressions=test/lsan_suppressions.txt bash ./test/scripts/random-crap.sh
 	LSAN_OPTIONS=suppressions=test/lsan_suppressions.txt bash ./test/scripts/tetra.sh
+	LSAN_OPTIONS=suppressions=test/lsan_suppressions.txt bash ./test/scripts/centroids-input.sh
 
 $(TEST_BIN): $(TEST_OBJS)
 	$(CXX) $(LDFLAGS) -o $(TEST_BIN) $(TEST_OBJS) $(LIBS)

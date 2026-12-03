@@ -12,13 +12,16 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <iostream>
 #include <map>
 #include <memory>
 #include <random>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -404,6 +407,66 @@ PipelineInputList GetPngPipelineInput(const PipelineOptions &values) {
     for (const std::string &pngPath : values.png) {
         result.push_back(ReadPngPipelineInput(pngPath, values));
     }
+    return result;
+}
+
+class CentroidsPipelineInput : public PipelineInput {
+public:
+    CentroidsPipelineInput(Stars stars, Camera camera) : stars(std::move(stars)), camera(camera) {}
+    const Stars *InputStars() const override { return &stars; }
+    const Stars *ExpectedStars() const override { return nullptr; }
+    const Camera *InputCamera() const override { return &camera; }
+    const Catalog &GetCatalog() const override { return CatalogRead(); }
+
+private:
+    Stars stars;
+    Camera camera;
+};
+
+// Consume one complete numeric field and leave the stream at the next field or end of row.
+static bool ReadCentroidField(std::istream &row, decimal &value) {
+    if (!(row >> value) || !std::isfinite(value)) return false;
+    if (row.eof()) return true;
+    if (!std::isspace(row.peek())) return false;
+    row >> std::ws;
+    return true;
+}
+
+static PipelineInputList GetCentroidsPipelineInput(const PipelineOptions &values) {
+    Camera camera(FocalLengthFromOptions(values, values.xResolution), values.xResolution, values.yResolution);
+    std::ifstream file;
+    if (values.centroids != "-" && values.centroids != "stdin") {
+        file.open(values.centroids);
+        if (!file) {
+            std::cerr << "ERROR: Could not open centroid file " << values.centroids << std::endl;
+            exit(1);
+        }
+    }
+    std::istream &input = file.is_open() ? file : std::cin;
+    Stars stars;
+    std::string line;
+    for (size_t number = 1; std::getline(input, line); ++number) {
+        std::istringstream row(line.substr(0, line.find('#')));
+        row >> std::ws;
+        if (row.eof()) continue;
+
+        decimal x, y, brightness = 0;
+        if (!ReadCentroidField(row, x) || !ReadCentroidField(row, y) ||
+            (!row.eof() && !ReadCentroidField(row, brightness)) ||
+            !row.eof() || brightness < 0 || !camera.InSensor({x, y})) {
+            std::cerr << "ERROR: " << values.centroids << " line " << number
+                      << ": expected sensor coordinates x y and optional nonnegative brightness." << std::endl;
+            exit(1);
+        }
+        stars.emplace_back(x, y, 1, 1, brightness);
+    }
+    if (!input.eof() || input.bad() || stars.empty()) {
+        std::cerr << "ERROR: Could not read centroid data from " << values.centroids << std::endl;
+        exit(1);
+    }
+
+    PipelineInputList result;
+    result.push_back(std::make_unique<CentroidsPipelineInput>(std::move(stars), camera));
     return result;
 }
 
@@ -861,6 +924,8 @@ PipelineInputList GetPipelineInput(const PipelineOptions &values) {
         return GetPngPipelineInput(values);
     } else if (values.imageDir != "") {
         return GetImageDirPipelineInput(values);
+    } else if (!values.centroids.empty()) {
+        return GetCentroidsPipelineInput(values);
     } else {
         return GetGeneratedPipelineInput(values);
     }
@@ -1012,28 +1077,7 @@ PipelineOutput Pipeline::Go(const PipelineInput &input) {
         std::chrono::time_point<std::chrono::steady_clock> end = std::chrono::steady_clock::now();
         result.centroidingTimeNs = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
 
-        // MAGNITUDE FILTERING
-        decimal minMagnitude = centroidMinMagnitude;
-        if (centroidMinStars > 0
-            // don't need to filter if we don't even have that many stars
-            && centroidMinStars < (int)unfilteredStars.size()) {
-
-            Stars magSortedStars = unfilteredStars;
-            // sort descending
-            std::sort(magSortedStars.begin(), magSortedStars.end(), [](const Star &a, const Star &b) { return a.magnitude > b.magnitude; });
-            minMagnitude = std::max(minMagnitude, magSortedStars[centroidMinStars - 1].magnitude);
-        }
-        // determine the minimum magnitude according to sorted stars
-        Stars *filteredStars = new std::vector<Star>();
-        for (const Star &star : unfilteredStars) {
-            assert(star.magnitude >= 0); // catalog stars can have negative magnitude, but by our
-                                         // conventions, centroids shouldn't.
-            if (star.magnitude >= minMagnitude) {
-                filteredStars->push_back(star);
-            }
-        }
-        result.stars = std::unique_ptr<Stars>(filteredStars);
-        inputStars = filteredStars;
+        result.stars = std::make_unique<Stars>(std::move(unfilteredStars));
 
         // any starid set up to this point needs to be discarded, because it's based on input
         // centroids instead of our new centroids.
@@ -1042,6 +1086,26 @@ PipelineOutput Pipeline::Go(const PipelineInput &input) {
     } else if (centroidAlgorithm) {
         std::cerr << "ERROR: Centroid algorithm specified, but no input image to run it on." << std::endl;
         exit(1);
+    } else if (inputStars && !inputStarIds) {
+        // Filtering preserves input order but changes indices, so only filter unlabelled stars.
+        result.stars = std::make_unique<Stars>(*inputStars);
+    }
+    if (result.stars) {
+        Stars &stars = *result.stars;
+        decimal minMagnitude = centroidMinMagnitude;
+        if (centroidMinStars > 0
+            // don't need to filter if we don't even have that many stars
+            && centroidMinStars < (int)stars.size()) {
+
+            Stars magSortedStars = stars;
+            // sort descending
+            std::sort(magSortedStars.begin(), magSortedStars.end(), [](const Star &a, const Star &b) { return a.magnitude > b.magnitude; });
+            minMagnitude = std::max(minMagnitude, magSortedStars[centroidMinStars - 1].magnitude);
+        }
+        stars.erase(std::remove_if(stars.begin(), stars.end(), [minMagnitude](const Star &star) {
+            return star.magnitude < minMagnitude;
+        }), stars.end());
+        inputStars = result.stars.get();
     }
 
     if (starIdAlgorithm && database && inputStars && input.InputCamera()) {
@@ -1771,7 +1835,7 @@ void PipelineComparison(const PipelineInputList &expected,
                         const std::vector<PipelineOutput> &actual,
                         const PipelineOptions &values) {
     if (actual.size() == 0) {
-        std::cerr << "ERROR: No output! Did you specify any input images? Try --png or --generate." << std::endl;
+        std::cerr << "ERROR: No output! Did you specify any input images? Try --png, --image-dir, --centroids, or --generate." << std::endl;
         exit(1);
     }
 
@@ -1806,7 +1870,7 @@ void PipelineComparison(const PipelineInputList &expected,
                               PipelineComparatorPlotExpected, values.plotExpected, true);
     }
     if (values.plotOutput != "") {
-        LOST_PIPELINE_COMPARE(actual.size() == 1 && (actual[0].stars || actual[0].starIds),
+        LOST_PIPELINE_COMPARE(expected[0]->InputImage() && actual.size() == 1 && (actual[0].stars || actual[0].starIds),
                               "--plot-output requires exactly 1 output image, and for either centroids or star IDs to be available on that output image. " + std::to_string(actual.size()) + " many output images were provided.",
                               PipelineComparatorPlotOutput, values.plotOutput, true);
     }
