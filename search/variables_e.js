@@ -1,11 +1,18 @@
 var searchData=
 [
-  ['spatial_0',['spatial',['../classlost_1_1_catalog_star.html#abd0b2df829476183297af1ac072c0802',1,'lost::CatalogStar']]],
-  ['star_1',['star',['../classlost_1_1_i_r_unidentified_centroid.html#a60b94d7e80d7e60c5a2d94d746f0362b',1,'lost::IRUnidentifiedCentroid']]],
-  ['starids_2',['starIds',['../structlost_1_1_pipeline_output.html#af5fb349aaee63e4e932069bc01743042',1,'lost::PipelineOutput']]],
-  ['staridtimens_3',['starIdTimeNs',['../structlost_1_1_pipeline_output.html#a7b5b37d2654b51a1c859866165481ce7',1,'lost::PipelineOutput']]],
-  ['starindex_4',['starIndex',['../classlost_1_1_star_identifier.html#afb04c9b116a8a67e31083d50e28cdce2',1,'lost::StarIdentifier']]],
-  ['stars_5',['stars',['../structlost_1_1_pipeline_output.html#a7743f8496f64299c8af36ac0ec080699',1,'lost::PipelineOutput']]],
-  ['swapdecimalendianness_6',['swapDecimalEndianness',['../classlost_1_1_serialize_context.html#a336ba4abc0106fd590f9eae9dbb16f04',1,'lost::SerializeContext']]],
-  ['swapintegerendianness_7',['swapIntegerEndianness',['../classlost_1_1_serialize_context.html#a93856379ded65d82189d464c8a384596',1,'lost::SerializeContext']]]
+  ['peakbrightness_0',['peakBrightness',['../classlost_1_1GeneratedStar.html#a1640005bdfe74569fe753009465524f8',1,'lost::GeneratedStar']]],
+  ['pixelsize_1',['pixelSize',['../classlost_1_1PipelineOptions.html#ab9fbe0a61dbd268387847642105e8879',1,'lost::PipelineOptions']]],
+  ['plotcentroidindices_2',['plotCentroidIndices',['../classlost_1_1PipelineOptions.html#a9caf6803f2be9840714eb0d90d497e85',1,'lost::PipelineOptions']]],
+  ['plotexpected_3',['plotExpected',['../classlost_1_1PipelineOptions.html#aaf46512316dc03c82ac55b80c30c968d',1,'lost::PipelineOptions']]],
+  ['plotinput_4',['plotInput',['../classlost_1_1PipelineOptions.html#a6c4f5f983961cead21323c0b7ee72e12',1,'lost::PipelineOptions']]],
+  ['plotoutput_5',['plotOutput',['../classlost_1_1PipelineOptions.html#afeefb87a38b20f1738dd81f4673a205d',1,'lost::PipelineOptions']]],
+  ['plotrawinput_6',['plotRawInput',['../classlost_1_1PipelineOptions.html#a22b4b9addbd03654ecf97de06e873c96',1,'lost::PipelineOptions']]],
+  ['png_7',['png',['../classlost_1_1PipelineOptions.html#aaefa0e2bf5de267df32ee9bb4f32cc4d',1,'lost::PipelineOptions']]],
+  ['position_8',['position',['../classlost_1_1Star.html#a8e9b2320d742fb5324397ac406c859ea',1,'lost::Star']]],
+  ['printactualcentroids_9',['printActualCentroids',['../classlost_1_1PipelineOptions.html#a685b7b50b94f322e9bef5856dc6f010c',1,'lost::PipelineOptions']]],
+  ['printattitude_10',['printAttitude',['../classlost_1_1PipelineOptions.html#a7c9ab43782da89aed8b4dedfaed6b9cb',1,'lost::PipelineOptions']]],
+  ['printexpectedattitude_11',['printExpectedAttitude',['../classlost_1_1PipelineOptions.html#a753523af31840c6153ae4bc310996d56',1,'lost::PipelineOptions']]],
+  ['printexpectedcentroids_12',['printExpectedCentroids',['../classlost_1_1PipelineOptions.html#ab3290775309250f4b3cb56abd12fd5db',1,'lost::PipelineOptions']]],
+  ['printinputcentroids_13',['printInputCentroids',['../classlost_1_1PipelineOptions.html#abffb1e31bef621dd37709141f508ee15',1,'lost::PipelineOptions']]],
+  ['printspeed_14',['printSpeed',['../classlost_1_1PipelineOptions.html#a30ac2feba122da22b4828ad0c70ef8db',1,'lost::PipelineOptions']]]
 ];

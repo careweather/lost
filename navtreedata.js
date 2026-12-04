@@ -44,6 +44,8 @@ var NAVTREE =
         [ "All", "functions.html", "functions_dup" ],
         [ "Functions", "functions_func.html", null ],
         [ "Variables", "functions_vars.html", null ],
+        [ "Enumerations", "functions_enum.html", null ],
+        [ "Enumerator", "functions_eval.html", null ],
         [ "Related Symbols", "functions_rela.html", null ]
       ] ]
     ] ],
@@ -62,10 +64,11 @@ var NAVTREE =
 var NAVTREEINDEX =
 [
 "annotated.html",
-"classlost_1_1_k_vector_index.html",
-"classlost_1_1_vec3.html#a4e5f7e17cafd3a1184962363f0ee123e",
-"namespacelost.html#ad01d904e4a6bf5aed4a1b8f97f1416c5"
+"classlost_1_1KVectorIndex.html#a6f3c702412e3a12501bfabb5d7936b05",
+"classlost_1_1PyramidStarIdAlgorithm.html",
+"hierarchy.html"
 ];
 
-var SYNCONMSG = 'click to disable panel synchronisation';
-var SYNCOFFMSG = 'click to enable panel synchronisation';
+var SYNCONMSG = 'click to disable panel synchronization';
+var SYNCOFFMSG = 'click to enable panel synchronization';
+var LISTOFALLMEMBERS = 'List of all members';
