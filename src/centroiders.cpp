@@ -4,10 +4,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <cmath>
 #include <vector>
-#include <iostream>
-#include <unordered_map>
 #include <unordered_set>
 
 #include "decimal.hpp"
@@ -78,14 +78,22 @@ int OtsusThreshold(unsigned char *image, int imageWidth, int imageHeight) {
 }
 
 // a simple, but well tested thresholding algorithm that works well with star images
-int BasicThreshold(unsigned char *image, int imageWidth, int imageHeight) {
+int BasicThreshold(unsigned char *image, int imageWidth, int imageHeight,
+                   std::vector<unsigned char> *rowMax = nullptr) {
     unsigned long totalMag = 0;
     decimal std = 0;
     long totalPixels = imageHeight * imageWidth;
-    for (long i = 0; i < totalPixels; i++) {
-        totalMag += image[i];
+    if (rowMax != nullptr) rowMax->assign(imageHeight, 0);
+    for (int y = 0; y < imageHeight; y++) {
+        const unsigned char *row = image + (long)y * imageWidth;
+        unsigned char brightest = 0;
+        for (int x = 0; x < imageWidth; x++) {
+            totalMag += row[x];
+            brightest = std::max(brightest, row[x]);
+        }
+        if (rowMax != nullptr) (*rowMax)[y] = brightest;
     }
-    decimal mean = totalMag / totalPixels;
+    decimal mean = DECIMAL(totalMag) / totalPixels;
     for (long i = 0; i < totalPixels; i++) {
         std += DECIMAL_POW(image[i] - mean, 2);
     }
@@ -93,102 +101,132 @@ int BasicThreshold(unsigned char *image, int imageWidth, int imageHeight) {
     return mean + (std * 5);
 }
 
-// basic thresholding, but do it faster (trade off of some accuracy?)
-int BasicThresholdOnePass(unsigned char *image, int imageWidth, int imageHeight) {
-    unsigned long totalMag = 0;
-    decimal std = 0;
-    decimal sq_totalMag = 0;
-    long totalPixels = imageHeight * imageWidth;
-    for (long i = 0; i < totalPixels; i++) {
-        totalMag += image[i];
-        sq_totalMag += image[i] * image[i];
+// Is q + k <= mean + 5 * std, where mean = q + r/n?
+static bool WithinThreshold(uint64_t k, uint64_t n, uint64_t r, uint64_t scaledSquares) {
+    uint64_t added = scaledSquares + 2 * k * r;
+    uint64_t subtracted = k * k * n;
+    if (added < subtracted) return false;
+    uint64_t rest = added - subtracted;
+    if (rest >= 26 * n) return true;
+    return 26 * r * r <= n * rest;
+}
+
+// floor(mean + 5 * standard deviation) of all pixels.
+// exact for images up to 840,000,000 pixels
+// larger images use floating point.
+// If rowMax is given, it is filled with the brightest pixel of each row, like BasicThreshold.
+int BasicThresholdOnePass(unsigned char *image, int imageWidth, int imageHeight,
+                          std::vector<unsigned char> *rowMax = nullptr) {
+    const uint64_t kMaxExactPixels = 840000000;
+    const int kChunk = 65536;
+
+    if (rowMax != nullptr) rowMax->assign(std::max(imageHeight, 0), 0);
+    if (imageWidth <= 0 || imageHeight <= 0) return 0;
+    uint64_t n = (uint64_t)imageWidth * imageHeight;
+
+    uint64_t sum = 0, sumSquares = 0;
+    for (int y = 0; y < imageHeight; y++) {
+        const unsigned char *row = image + (size_t)y * imageWidth;
+        unsigned char brightest = 0;
+        for (int x0 = 0; x0 < imageWidth;) {
+            int x1 = x0 + std::min(kChunk, imageWidth - x0);
+            uint32_t chunkSum = 0, chunkSquares = 0;
+            for (int x = x0; x < x1; x++) {
+                uint32_t pixel = row[x];
+                chunkSum += pixel;
+                chunkSquares += pixel * pixel;
+                brightest = std::max(brightest, row[x]);
+            }
+            sum += chunkSum;
+            sumSquares += chunkSquares;
+            x0 = x1;
+        }
+        if (rowMax != nullptr) (*rowMax)[y] = brightest;
     }
-    decimal mean = totalMag / totalPixels;
-    decimal variance = (sq_totalMag / totalPixels) - (mean * mean);
-    std = DECIMAL_SQRT(variance);
-    return mean + (std * 5);
+
+    if (n > kMaxExactPixels) {
+        double mean = (double)sum / n;
+        return (int)(mean + 5 * std::sqrt(std::max((double)sumSquares / n - mean * mean, 0.0)));
+    }
+
+    uint64_t q = sum / n, r = sum % n;
+    uint64_t scaledSquares = 25 * (sumSquares + q * q * n - 2 * q * sum);
+
+    uint64_t k = 0;
+    while (WithinThreshold(k + 1, n, r, scaledSquares)) k++;
+    return (int)(q + k);
 }
 
 struct CentroidParams {
-    decimal yCoordMagSum;
-    decimal xCoordMagSum;
-    long magSum;
+    decimal yCoordMagSum = 0;
+    decimal xCoordMagSum = 0;
+    long magSum = 0;
     int xMin;
     int xMax;
     int yMin;
     int yMax;
-    int cutoff;
-    bool isValid;
-    std::unordered_set<int> checkedIndices;
+
+    CentroidParams(int x, int y) : xMin(x), xMax(x), yMin(y), yMax(y) {}
 };
 
-//recursive helper here
-void CogHelper(CentroidParams *p, long i, unsigned char *image, int imageWidth, int imageHeight) {
-
-    if (i >= 0 && i < imageWidth * imageHeight && image[i] >= p->cutoff && p->checkedIndices.count(i) == 0) {
-        //check if pixel is on the edge of the image, if it is, we dont want to centroid this star
-        if (i % imageWidth == 0 || i % imageWidth == imageWidth - 1 || i / imageWidth == 0 || i / imageWidth == imageHeight - 1) {
-            p->isValid = false;
-        }
-        p->checkedIndices.insert(i);
-        if (i % imageWidth > p->xMax) {
-            p->xMax = i % imageWidth;
-        } else if (i % imageWidth < p->xMin) {
-            p->xMin = i % imageWidth;
-        }
-        if (i / imageWidth > p->yMax) {
-            p->yMax = i / imageWidth;
-        } else if (i / imageWidth < p->yMin) {
-            p->yMin = i / imageWidth;
-        }
-        p->magSum += image[i];
-        p->xCoordMagSum += ((i % imageWidth)) * image[i];
-        p->yCoordMagSum += ((i / imageWidth)) * image[i];
-        if (i % imageWidth != imageWidth - 1) {
-            CogHelper(p, i + 1, image, imageWidth, imageHeight);
-        }
-        if (i % imageWidth != 0) {
-            CogHelper(p, i - 1, image, imageWidth, imageHeight);
-        }
-        CogHelper(p, i + imageWidth, image, imageWidth, imageHeight);
-        CogHelper(p, i - imageWidth, image, imageWidth, imageHeight);
-    }
-}
-
-std::vector<Star> CenterOfGravityAlgorithm::Go(unsigned char *image, int imageWidth, int imageHeight) const {
-    CentroidParams p;
-
+std::vector<Star> CenterOfGravityAlgorithm::Go(unsigned char* image, int imageWidth, int imageHeight) const {
     std::vector<Star> result;
 
-    p.cutoff = BasicThreshold(image, imageWidth, imageHeight);
-    for (long i = 0; i < imageHeight * imageWidth; i++) {
-        if (image[i] >= p.cutoff && p.checkedIndices.count(i) == 0) {
+    std::vector<unsigned char> rowMax;
+    int cutoff = BasicThresholdOnePass(image, imageWidth, imageHeight, &rowMax);
+    const int offsets[] = {1, -1, imageWidth, -imageWidth};
+    const long n = imageWidth * imageHeight;
+    std::vector<bool> visited(n, false);
 
-            //iterate over pixels that are part of the star
-            int xDiameter = 0; //radius of current star
-            int yDiameter = 0;
-            p.yCoordMagSum = 0; //y coordinate of current star
-            p.xCoordMagSum = 0; //x coordinate of current star
-            p.magSum = 0; //sum of magnitudes of current star
+    for (int row = 0; row < imageHeight; row++) {
+        if (rowMax[row] < cutoff) continue;
+        const long rowEnd = (long)(row + 1) * imageWidth;
+        for (long i = (long)row * imageWidth; i < rowEnd; i++) {
+            if (image[i] >= cutoff && !visited[i]) {
+                visited[i] = true;
 
-            p.xMax = i % imageWidth;
-            p.xMin = i % imageWidth;
-            p.yMax = i / imageWidth;
-            p.yMin = i / imageWidth;
-            p.isValid = true;
+                // If any pixels are on the edge of the image then we don't centroid
+                // this star, in case part of the star is missing
+                bool isValid = true;
+                int centroidSize = 0;
+                std::vector<long> queue = {i};
+                CentroidParams p(i % imageWidth, i / imageWidth);
 
-            int sizeBefore = p.checkedIndices.size();
+                while (!queue.empty()) {
+                    long ind = queue.back();
+                    queue.pop_back();
+                    centroidSize++;
+                    long x = ind % imageWidth, y = ind / imageWidth;
+                    if (x == 0 || x == imageWidth - 1 || y == 0 || y == imageHeight - 1) {
+                        isValid = false;
+                    }
 
-            CogHelper(&p, i, image, imageWidth, imageHeight);
-            xDiameter = (p.xMax - p.xMin) + 1;
-            yDiameter = (p.yMax - p.yMin) + 1;
+                    p.magSum += image[ind];
+                    p.xCoordMagSum += x * image[ind];
+                    p.yCoordMagSum += y * image[ind];
 
-            //use the sums to finish CoG equation and add stars to the result
-            decimal xCoord = (p.xCoordMagSum / (p.magSum * DECIMAL(1.0)));
-            decimal yCoord = (p.yCoordMagSum / (p.magSum * DECIMAL(1.0)));
+                    if (x > p.xMax) p.xMax = x;
+                    if (x < p.xMin) p.xMin = x;
+                    if (y > p.yMax) p.yMax = y;
+                    if (y < p.yMin) p.yMin = y;
 
-            if (p.isValid) {
-                result.push_back(Star(xCoord + DECIMAL(0.5), yCoord + DECIMAL(0.5), (xDiameter)/DECIMAL(2.0), (yDiameter)/DECIMAL(2.0), p.checkedIndices.size() - sizeBefore));
+                    for (int offset : offsets) {
+                        long ni = ind + offset;
+                        if (ni >= 0 && ni < n && std::abs((ni % imageWidth)-x) <= 1 && image[ni] >= cutoff && !visited[ni]) {
+                            queue.push_back(ni);
+                            visited[ni] = true;
+                        }
+                    }
+                }
+
+                int xDiameter = (p.xMax - p.xMin) + 1;
+                int yDiameter = (p.yMax - p.yMin) + 1;
+
+                if (isValid && p.magSum > 0) {
+                    decimal xCoord = p.xCoordMagSum / DECIMAL(p.magSum);
+                    decimal yCoord = p.yCoordMagSum / DECIMAL(p.magSum);
+                    result.push_back(Star(xCoord + DECIMAL(0.5), yCoord + DECIMAL(0.5), (xDiameter)/DECIMAL(2.0), (yDiameter)/DECIMAL(2.0), centroidSize));
+                }
             }
         }
     }

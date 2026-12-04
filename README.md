@@ -96,7 +96,7 @@ parameters can be explicitly set by using the appropriate flags:
   --generate-x-resolution 1024 \
   --generate-y-resolution 1024 \
   --fov 30 \
-  --generate-reference-brightness 100 \
+  --generate-zero-mag-photons 20000 \
   --generate-spread-stddev 1 \
   --generate-read-noise-stddev 0.05 \
   --generate-ra 88 \
@@ -144,6 +144,8 @@ Here's how to identify a real image:
 
 This will print the attitude (right ascension, declination, roll) to the file `attitude.txt`, and write an annotated
 image to `annotated-7660.png`.
+
+> Note: the expected results for `img_7660.png` are `RA=17.990°`, `Dec=63.422°`, according to [Astrometry.net](https://nova.astrometry.net/user_images/16398053).
 
 When identifying a different image, some parameters must be changed. Most important is the
 camera's pixel size and focal length, which quantify how "zoomed-in" the camera is. The pixel size
